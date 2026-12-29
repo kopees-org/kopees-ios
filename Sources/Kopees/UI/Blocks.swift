@@ -14,7 +14,6 @@ struct BlockView: View {
         let layout = block["layout"]
         let hug = slot == .header || layout?.text("widthMode") == "hug"
         let fixed = slot != .header && layout?.text("widthMode") == "fixed" ? layout?.num("widthPx").map { CGFloat($0) } : nil
-        let moved = layout?.num("offsetX") ?? 0 != 0 || layout?.num("offsetY") ?? 0 != 0
 
         BlockContent(block: block, slot: slot, context: context)
             .elementMotion(layout?["animation"])
@@ -25,7 +24,7 @@ struct BlockView: View {
             .modifier(Faded(opacity: (layout?.num("opacity") ?? 100) / 100))
             .offset(x: layout?.num("offsetX") ?? 0, y: layout?.num("offsetY") ?? 0)
             .frame(maxWidth: slot == .header ? nil : .infinity, alignment: Alignment(side: layout?.text("horizontalAlign") ?? "center"))
-            .zIndex(moved ? 2 : 0)
+            .zIndex(Shapes.layer(of: block))
     }
 }
 
@@ -79,9 +78,14 @@ private struct BlockContent: View {
         case "switch": toggle
         case "button": button
         case "spacer":
-            Rectangle().fill((own("dividerColor") ?? border).color)
-                .frame(height: 1).opacity(block.flag("showDivider") ? 1 : 0)
-                .stretch().frame(height: block.num("heightPx") ?? 16).accessibilityHidden(true)
+            if let shape = block["shape"] {
+                ShapeView(shape: shape, theme: theme)
+                    .frame(maxWidth: slot == .header ? nil : .infinity, alignment: Alignment(side: layout?.text("horizontalAlign") ?? "center"))
+            } else {
+                Rectangle().fill((own("dividerColor") ?? border).color)
+                    .frame(height: 1).opacity(block.flag("showDivider") ? 1 : 0)
+                    .stretch().frame(height: block.num("heightPx") ?? 16).accessibilityHidden(true)
+            }
         case "hero": hero
         case "quiz_single", "quiz_multi": quiz
         case "text_input": input
@@ -149,6 +153,8 @@ private struct BlockContent: View {
             }
         }
         .stretch(Alignment(side: block.text("align")))
+        // A picture wider than the screen runs over its edges. Without this it would widen the column, and push the other blocks aside.
+        .frame(minWidth: 0, alignment: Alignment(side: block.text("align")))
         .padding(.horizontal, block.flag("fullBleed") ? -FlowContext.side : 0)
     }
 
@@ -351,7 +357,7 @@ private struct BlockContent: View {
             .contentShape(Capsule(style: .circular))
         } else {
             VStack(spacing: 12) {
-                if let art { StickerView(sticker: art, size: 92, theme: theme, outline: option.text("sticker") != nil) }
+                if let art { StickerView(sticker: art, size: 92, theme: theme, outline: option.text("sticker") != nil && !Drawings.isCutout(art)) }
                 VStack(spacing: 8) {
                     label.aligned("center")
                     if let subtitle = option.text("subtitle"), !subtitle.isEmpty {
