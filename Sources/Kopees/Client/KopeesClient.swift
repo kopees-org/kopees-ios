@@ -58,13 +58,13 @@ public struct KopeesSetupReport: Sendable {
 /// Loads flows and sends analytics. Never throws and never waits longer than the time limit:
 /// without the network it uses the saved flow, and then the one in your app.
 public final class KopeesClient: @unchecked Sendable {
-    public static let sdkVersion = "0.2.0"
+    public static let sdkVersion = "0.3.0"
 
     private static let batchSize = 50
     private static let maxUnsent = 200
     static let maxResponseBytes = 5_000_000
 
-    private let configuration: KopeesConfiguration
+    let configuration: KopeesConfiguration
     private let baseURL: String
     private let userId: String
     private let session: URLSession
@@ -200,7 +200,7 @@ public final class KopeesClient: @unchecked Sendable {
     }
 
     /// Nil when the time is up first. The task itself goes on.
-    private static func value<T: Sendable>(of task: Task<T, Never>, before deadline: Date) async -> T? {
+    static func value<T: Sendable>(of task: Task<T, Never>, before deadline: Date) async -> T? {
         let once = Once<T?>()
         return await withCheckedContinuation { continuation in
             once.set(continuation)

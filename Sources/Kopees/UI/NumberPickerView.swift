@@ -17,6 +17,7 @@ struct NumberPickerView: View {
     let onMove, onSettle: (Double) -> Void
     @State private var alt = false
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.flowFonts) private var fonts
 
     private static let tall = 350.0
 
@@ -80,14 +81,14 @@ struct NumberPickerView: View {
     private func readout(_ text: (number: String, unit: String), tall: Bool) -> some View {
         HStack(alignment: .lastTextBaseline, spacing: 6) {
             Text(text.number)
-                .font(Font(FlowText.uiFont(theme.font, size: tall ? 52 : 72, weight: "800", evenNumbers: true)))
+                .font(Font(fonts.uiFont(theme.font, size: tall ? 52 : 72, weight: "800", evenNumbers: true).font))
                 .foregroundColor(colors.text.color)
                 .lineLimit(1)
                 .minimumScaleFactor(0.5)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(height: tall ? 60 : 82)
             if !text.unit.isEmpty {
-                Text(text.unit).font(.system(size: 22 * typeSize.factor, weight: .bold)).foregroundColor(colors.muted.color)
+                Text(text.unit).font(Font(fonts.uiFont(nil, size: 22 * typeSize.factor, weight: "700").font)).foregroundColor(colors.muted.color)
             }
         }
     }
@@ -119,6 +120,7 @@ private struct SliderView: View {
     let onMove: (Double) -> Void
     let onEnd: () -> Void
     private let knob = 38.0
+    @Environment(\.interactions) private var player
 
     var body: some View {
         GeometryReader { place in
@@ -130,7 +132,12 @@ private struct SliderView: View {
             }
             .frame(height: 48)
             .contentShape(Rectangle())
-            .gesture(DragGesture(minimumDistance: 0).onChanged { onMove(($0.location.x - knob / 2) / room) }.onEnded { _ in onEnd() })
+            .gesture(
+                DragGesture(minimumDistance: 0, coordinateSpace: .global).onChanged {
+                    player?.grabbedAt = $0.startLocation
+                    onMove(($0.location.x - place.frame(in: .global).minX - knob / 2) / room)
+                }.onEnded { _ in onEnd() }
+            )
         }
         .frame(height: 48)
     }
@@ -144,13 +151,14 @@ private struct Ruler: UIViewRepresentable {
     let value: Double
     let colors: PickerColors
     let onMove, onSettle: (Double) -> Void
+    @Environment(\.flowFonts) private var fonts
 
     func makeUIView(context: Context) -> RulerView { RulerView(tall: picker.style == "tall_ruler") }
 
     func updateUIView(_ view: RulerView, context: Context) {
         view.onMove = onMove
         view.onSettle = onSettle
-        view.show(picker, value, colors)
+        view.show(picker, value, colors, font: fonts.uiFont(nil, size: 12, weight: "700").font)
     }
 
     func sizeThatFits(_ proposal: ProposedViewSize, uiView: RulerView, context: Context) -> CGSize? {
@@ -191,11 +199,12 @@ private final class RulerView: UIView, UIScrollViewDelegate {
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("Not used") }
 
-    func show(_ picker: NumberPicker, _ value: Double, _ colors: PickerColors) {
+    func show(_ picker: NumberPicker, _ value: Double, _ colors: PickerColors, font: UIFont) {
         let changed = self.picker != picker
         self.picker = picker
         needle.backgroundColor = colors.accent.uiColor
         marks.color = colors.text.uiColor
+        marks.font = font
         marks.picker = picker
         marks.tall = tall
         if changed { placedFor = .zero }
@@ -268,6 +277,7 @@ private final class RulerView: UIView, UIScrollViewDelegate {
     private final class MarksView: UIView {
         var picker: NumberPicker?
         var color = UIColor.label
+        var font = UIFont.systemFont(ofSize: 12, weight: .bold)
         var tall = false
         var step = 0.0
 
@@ -288,7 +298,7 @@ private final class RulerView: UIView, UIScrollViewDelegate {
                 UIBezierPath(roundedRect: box, cornerRadius: 1).fill()
                 guard major else { continue }
                 let text = NSAttributedString(
-                    string: picker.value(at: Double(index)).jsText, attributes: [.font: UIFont.systemFont(ofSize: 12, weight: .bold), .foregroundColor: color]
+                    string: picker.value(at: Double(index)).jsText, attributes: [.font: font, .foregroundColor: color]
                 )
                 let size = text.size()
                 text.draw(at: tall ? CGPoint(x: bounds.width - 54 - 24 - size.width / 2, y: at - size.height / 2) : CGPoint(x: at - size.width / 2, y: 54))
